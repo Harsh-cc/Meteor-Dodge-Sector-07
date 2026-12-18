@@ -43,7 +43,9 @@ export function renderAchievements(containerEl) {
     const isUnlocked = unlocked.includes(def.id);
     badge.className = `ach-badge ${isUnlocked ? 'unlocked' : 'locked'}`;
     badge.title = def.desc;
-    badge.textContent = isUnlocked ? `🏅 ${def.title}` : `🔒 ${def.title}`;
+    badge.innerHTML = isUnlocked
+      ? `<i class="fa-solid fa-medal"></i> ${def.title}`
+      : `<i class="fa-solid fa-lock"></i> ${def.title}`;
     containerEl.appendChild(badge);
   });
 }

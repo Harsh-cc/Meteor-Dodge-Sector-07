@@ -45,7 +45,11 @@ export function renderSkinSelector(containerEl, bestScore, onSelect) {
     dot.style.background = skin.color;
 
     const label = document.createElement('span');
-    label.textContent = unlocked ? skin.name : `🔒 ${skin.unlockScore}`;
+    if (unlocked) {
+      label.textContent = skin.name;
+    } else {
+      label.innerHTML = `<i class="fa-solid fa-lock"></i> ${skin.unlockScore}`;
+    }
 
     btn.append(dot, label);
     if (unlocked) {

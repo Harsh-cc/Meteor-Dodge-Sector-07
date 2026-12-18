@@ -1,19 +1,17 @@
 import { sound } from './audio.js';
 
 export class MeteorGame {
-  constructor(canvas, { onScore, onLevel, onCombo, onGameOver, onAchievement }) {
+  constructor(canvas, { onScore, onLevel, onCombo, onHudTick, onGameOver, onAchievement }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onScore = onScore;
     this.onLevel = onLevel;
     this.onCombo = onCombo;
+    this.onHudTick = onHudTick;
     this.onGameOver = onGameOver;
     this.onAchievement = onAchievement;
 
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.canvas.width = this.width;
-    this.canvas.height = this.height;
+    this._resizeCanvas();
 
     this.player = {
       x: this.width / 2,
@@ -28,7 +26,7 @@ export class MeteorGame {
       skin: { color: '#ef4444', shape: 'circle' },
     };
 
-    this.stars = this._createStars(80);
+    this.stars = this._createStars(90);
     this.meteors = [];
     this.powerUps = [];
     this.collectibles = [];
@@ -36,12 +34,20 @@ export class MeteorGame {
     this.warnings = [];
     this.floatingTexts = [];
     this.particles = [];
+    this.playerTrail = [];
+    this.keys = new Set();
+    this.paused = false;
+    this.shakeEnabled = true;
+    this.hitStopTimer = 0;
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
+    this.stormFlashTimer = 0;
+    this.levelFlashTimer = 0;
     this.alive = false;
     this.score = 0;
     this.level = 1;
     this.combo = 1;
+    this.maxCombo = 1;
     this.comboTimer = 0;
     this.elapsedTime = 0;
     this.nearMissCount = 0;
@@ -59,28 +65,35 @@ export class MeteorGame {
   }
 
   _createStars(count) {
-    return Array.from({ length: count }, () => ({
-      x: Math.random() * this.width,
-      y: Math.random() * this.height,
-      r: Math.random() * 1.6 + 0.4,
-      speed: Math.random() * 25 + 10,
-      alpha: Math.random() * 0.6 + 0.2,
-    }));
+    return Array.from({ length: count }, () => {
+      const layer = Math.random();
+      const depth = layer < 0.5 ? 0.5 : layer < 0.85 ? 1 : 1.7;
+      return {
+        x: Math.random() * this.width,
+        y: Math.random() * this.height,
+        r: depth * 1.1,
+        speed: depth * 22,
+        alpha: Math.min(0.85, depth * 0.4),
+      };
+    });
   }
 
   _bindEvents() {
-    const updateTarget = (clientX, clientY) => {
+    const updateTarget = (clientX, clientY, target) => {
+      if (target && target.closest && target.closest('.overlay, .hud, button, input, label')) {
+        return;
+      }
       this.player.targetX = Math.max(this.player.radius, Math.min(this.width - this.player.radius, clientX));
       this.player.targetY = Math.max(this.player.radius, Math.min(this.height - this.player.radius, clientY));
     };
 
-    window.addEventListener('mousemove', (e) => updateTarget(e.clientX, e.clientY));
-    window.addEventListener('mousedown', (e) => updateTarget(e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => updateTarget(e.clientX, e.clientY, e.target));
+    window.addEventListener('mousedown', (e) => updateTarget(e.clientX, e.clientY, e.target));
 
     window.addEventListener(
       'touchstart',
       (e) => {
-        if (e.touches[0]) updateTarget(e.touches[0].clientX, e.touches[0].clientY);
+        if (e.touches[0]) updateTarget(e.touches[0].clientX, e.touches[0].clientY, e.target);
       },
       { passive: true }
     );
@@ -88,18 +101,34 @@ export class MeteorGame {
     window.addEventListener(
       'touchmove',
       (e) => {
-        if (e.touches[0]) updateTarget(e.touches[0].clientX, e.touches[0].clientY);
+        if (e.touches[0]) updateTarget(e.touches[0].clientX, e.touches[0].clientY, e.target);
       },
       { passive: true }
     );
 
-    window.addEventListener('resize', () => {
-      this.width = window.innerWidth;
-      this.height = window.innerHeight;
-      this.canvas.width = this.width;
-      this.canvas.height = this.height;
-      this.stars = this._createStars(80);
+    window.addEventListener('keydown', (e) => {
+      this.keys.add(e.key.toLowerCase());
     });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+
+    window.addEventListener('resize', () => {
+      this._resizeCanvas();
+      this.stars = this._createStars(90);
+      if (!this.alive) this._drawIdleBackground();
+    });
+  }
+
+  _resizeCanvas() {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.canvas.style.width = `${this.width}px`;
+    this.canvas.style.height = `${this.height}px`;
   }
 
   setSkin(skin) {
@@ -108,7 +137,34 @@ export class MeteorGame {
     }
   }
 
+  setShakeEnabled(enabled) {
+    this.shakeEnabled = enabled;
+  }
+
+  pause() {
+    if (!this.alive || this.paused) return;
+    this.paused = true;
+    sound.stopMusic();
+  }
+
+  resume() {
+    if (!this.alive || !this.paused) return;
+    this.paused = false;
+    this.lastTime = performance.now();
+    sound.startMusic();
+    this.rafId = requestAnimationFrame((t) => this._loop(t));
+  }
+
+  returnToMenu() {
+    this.alive = false;
+    this.paused = false;
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    sound.stopMusic();
+    this._drawIdleBackground();
+  }
+
   _drawIdleBackground() {
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.ctx.fillStyle = '#05070e';
     this.ctx.fillRect(0, 0, this.width, this.height);
     for (const s of this.stars) {
@@ -127,11 +183,15 @@ export class MeteorGame {
     this.warnings = [];
     this.floatingTexts = [];
     this.particles = [];
+    this.playerTrail = [];
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
+    this.stormFlashTimer = 0;
+    this.levelFlashTimer = 0;
     this.score = 0;
     this.level = 1;
     this.combo = 1;
+    this.maxCombo = 1;
     this.comboTimer = 0;
     this.elapsedTime = 0;
     this.nearMissCount = 0;
@@ -142,6 +202,8 @@ export class MeteorGame {
     this.spawnTimer = 0;
     this.powerUpTimer = 0;
     this.alive = true;
+    this.paused = false;
+    this.hitStopTimer = 0;
     this.player.x = this.width / 2;
     this.player.y = this.height - 80;
     this.player.targetX = this.player.x;
@@ -154,7 +216,9 @@ export class MeteorGame {
     this.onScore(0);
     this.onLevel(1);
     if (this.onCombo) this.onCombo(1);
+    sound.setIntensity(1, false);
     sound.playStart();
+    sound.startMusic();
 
     this.lastTime = performance.now();
     if (this.rafId) cancelAnimationFrame(this.rafId);
@@ -162,7 +226,7 @@ export class MeteorGame {
   }
 
   _spawnMeteor() {
-    const baseSpeed = 165 + (this.level - 1) * 24;
+    const baseSpeed = 155 + Math.min(this.level - 1, 10) * 14;
     const colors = ['#ef4444', '#f97316', '#f59e0b', '#dc2626', '#fb7185'];
     const roll = Math.random();
 
@@ -229,14 +293,16 @@ export class MeteorGame {
 
     if (bumpCombo) {
       this.combo = Math.min(5, this.combo + 1);
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
       this.comboTimer = 3;
       if (this.onCombo) this.onCombo(this.combo);
     }
 
-    const newLevel = Math.floor(this.score / 250) + 1;
+    const newLevel = Math.floor(this.score / 400) + 1;
     if (newLevel > this.level) {
       this.level = newLevel;
       this.onLevel(this.level);
+      this.levelFlashTimer = 0.6;
       sound.playLevelUp();
       this._spawnParticles(this.player.x, this.player.y, '#38bdf8', 18);
       this._triggerShake(4, 0.18);
@@ -254,6 +320,7 @@ export class MeteorGame {
       if (this.level % 3 === 0 && this.level !== this.lastStormLevel) {
         this.lastStormLevel = this.level;
         this.stormTimer = 10;
+        this.stormFlashTimer = 0.35;
         this._addFloatingText(this.width / 2, this.height * 0.28, '⚠ METEOR STORM! ⚠', '#f97316');
         this._triggerShake(6, 0.3);
       }
@@ -294,6 +361,9 @@ export class MeteorGame {
 
   _spawnParticles(x, y, color, count = 16) {
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= 120) {
+        this.particles.shift();
+      }
       const angle = Math.random() * Math.PI * 2;
       const speed = Math.random() * 180 + 50;
       this.particles.push({
@@ -310,20 +380,28 @@ export class MeteorGame {
   }
 
   _triggerShake(intensity = 6, duration = 0.25) {
+    if (!this.shakeEnabled) return;
     this.shakeIntensity = intensity;
     this.shakeTimer = duration;
   }
 
   _loop(now) {
-    if (!this.alive) return;
+    if (!this.alive || this.paused) return;
 
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= dt;
+      this._render();
+      this.rafId = requestAnimationFrame((t) => this._loop(t));
+      return;
+    }
+
     this._update(dt);
     this._render();
 
-    if (this.alive) {
+    if (this.alive && !this.paused) {
       this.rafId = requestAnimationFrame((t) => this._loop(t));
     }
   }
@@ -336,6 +414,12 @@ export class MeteorGame {
     }
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    }
+    if (this.stormFlashTimer > 0) {
+      this.stormFlashTimer = Math.max(0, this.stormFlashTimer - dt);
+    }
+    if (this.levelFlashTimer > 0) {
+      this.levelFlashTimer = Math.max(0, this.levelFlashTimer - dt);
     }
 
     // Power-up timers
@@ -351,10 +435,29 @@ export class MeteorGame {
 
     const meteorTimeScale = this.player.slowMoTimer > 0 ? 0.45 : 1;
 
+    // Keyboard movement (WASD / Arrow keys)
+    const keySpeed = 420 * dt;
+    let kx = 0;
+    let ky = 0;
+    if (this.keys.has('arrowleft') || this.keys.has('a')) kx -= 1;
+    if (this.keys.has('arrowright') || this.keys.has('d')) kx += 1;
+    if (this.keys.has('arrowup') || this.keys.has('w')) ky -= 1;
+    if (this.keys.has('arrowdown') || this.keys.has('s')) ky += 1;
+    if (kx !== 0 || ky !== 0) {
+      const len = Math.hypot(kx, ky);
+      this.player.targetX = Math.max(this.player.radius, Math.min(this.width - this.player.radius, this.player.targetX + (kx / len) * keySpeed));
+      this.player.targetY = Math.max(this.player.radius, Math.min(this.height - this.player.radius, this.player.targetY + (ky / len) * keySpeed));
+    }
+
     // Smooth player movement
     const lerp = 1 - Math.pow(0.001, dt);
     this.player.x += (this.player.targetX - this.player.x) * lerp;
     this.player.y += (this.player.targetY - this.player.y) * lerp;
+
+    this.playerTrail.push({ x: this.player.x, y: this.player.y });
+    if (this.playerTrail.length > 10) {
+      this.playerTrail.shift();
+    }
 
     // Update stars
     for (const s of this.stars) {
@@ -374,11 +477,11 @@ export class MeteorGame {
       }
     }
 
-    // Spawn collectible stars every ~3.5s
+    // Spawn collectible stars every ~2.2s
     this.collectibleTimer += dt;
-    if (this.collectibleTimer >= 3.5) {
+    if (this.collectibleTimer >= 2.2) {
       this.collectibleTimer = 0;
-      if (this.collectibles.length < 3) {
+      if (this.collectibles.length < 5) {
         this._spawnCollectible();
       }
     }
@@ -467,6 +570,7 @@ export class MeteorGame {
       this.stormTimer -= dt;
       if (this.stormTimer <= 0) {
         this.stormTimer = 0;
+        this.stormFlashTimer = 0.35;
         const bonus = this._addScore(100, false);
         this._addFloatingText(this.width / 2, this.height * 0.28, `STORM SURVIVED +${bonus}!`, '#4ade80');
         sound.playLevelUp();
@@ -506,11 +610,29 @@ export class MeteorGame {
         this.player.targetX += px * 0.5;
         this.player.targetY += py * 0.5;
       }
+
+      // Lightweight inward-spiraling ambient particles
+      if (Math.random() < dt * 10 && this.particles.length < 120) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = bh.radius + 35 + Math.random() * 65;
+        const px = bh.x + Math.cos(ang) * dist;
+        const py = bh.y + Math.sin(ang) * dist;
+        this.particles.push({
+          x: px,
+          y: py,
+          vx: (bh.x - px) * 1.4,
+          vy: (bh.y - py) * 1.4,
+          radius: 1.4,
+          color: '#c084fc',
+          life: 0.45,
+          maxLife: 0.45,
+        });
+      }
     }
 
     // Spawn meteors gradually faster as level increases (and faster during Meteor Storm)
-    const baseInterval = Math.max(0.08, 0.22 - (this.level - 1) * 0.012);
-    const spawnInterval = this.stormTimer > 0 ? baseInterval * 0.55 : baseInterval;
+    const baseInterval = Math.max(0.13, 0.25 - (this.level - 1) * 0.01);
+    const spawnInterval = this.stormTimer > 0 ? baseInterval * 0.7 : baseInterval;
     this.spawnTimer += dt * meteorTimeScale;
     while (this.spawnTimer >= spawnInterval) {
       this.spawnTimer -= spawnInterval;
@@ -559,6 +681,7 @@ export class MeteorGame {
       // Splitter meteor splits halfway down
       if (m.type === 'splitter' && !m.hasSplit && m.y >= m.splitY) {
         m.hasSplit = true;
+        this._spawnParticles(m.x, m.y, '#c084fc', 10);
         for (const offset of [-1.8, 0, 1.8]) {
           this.meteors.push({
             x: m.x,
@@ -597,10 +720,17 @@ export class MeteorGame {
           continue;
         }
         this.alive = false;
+        this.hitStopTimer = 0.05;
         this._spawnParticles(this.player.x, this.player.y, '#ef4444', 28);
         this._triggerShake(10, 0.35);
+        sound.stopMusic();
         sound.playGameOver();
-        this.onGameOver(this.score);
+        this.onGameOver({
+          score: this.score,
+          duration: Math.floor(this.elapsedTime),
+          maxLevel: this.level,
+          maxCombo: this.maxCombo,
+        });
         return;
       }
 
@@ -654,10 +784,22 @@ export class MeteorGame {
         this.floatingTexts.splice(i, 1);
       }
     }
+
+    if (this.onHudTick) {
+      this.onHudTick({
+        combo: this.combo,
+        comboTimer: this.comboTimer,
+        maxComboTimer: 3,
+        shield: this.player.shield,
+        slowMoTimer: this.player.slowMoTimer,
+        shrinkTimer: this.player.shrinkTimer,
+      });
+    }
   }
 
   _render() {
     const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     // Clean background (no ghosting streaks)
     ctx.fillStyle = '#05070e';
@@ -698,17 +840,25 @@ export class MeteorGame {
       ctx.beginPath();
       ctx.arc(0, 0, bh.radius + 8, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.rotate(-bh.angle * 2.2);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.45)';
+      ctx.setLineDash([4, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, bh.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // Collectible stars
+    // Collectible stars (subtle pulse)
+    const starPulse = 1 + Math.sin(performance.now() * 0.006) * 0.14;
     for (const c of this.collectibles) {
       ctx.save();
       ctx.fillStyle = '#fbbf24';
       ctx.shadowColor = '#fbbf24';
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12 * starPulse;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, c.radius * starPulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#05070e';
       ctx.font = 'bold 11px system-ui, sans-serif';
@@ -767,9 +917,45 @@ export class MeteorGame {
       ctx.fill();
     }
 
+    // Top-edge danger indicators for incoming off-screen meteors & sniper warnings
+    for (const m of this.meteors) {
+      if (m.y < 0 && m.x >= 0 && m.x <= this.width) {
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.moveTo(m.x, 12);
+        ctx.lineTo(m.x - 4, 4);
+        ctx.lineTo(m.x + 4, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    for (const w of this.warnings) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(w.x, 14);
+      ctx.lineTo(w.x - 5, 4);
+      ctx.lineTo(w.x + 5, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Player engine trail
+    const skinColor = this.player.skin?.color || '#ef4444';
+    const trailLen = this.playerTrail.length;
+    for (let i = 0; i < trailLen; i++) {
+      const pt = this.playerTrail[i];
+      const ratio = (i + 1) / (trailLen + 1);
+      ctx.save();
+      ctx.globalAlpha = ratio * 0.35;
+      ctx.fillStyle = skinColor;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, this.player.radius * ratio * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Player
     ctx.save();
-    const skinColor = this.player.skin?.color || '#ef4444';
     const skinShape = this.player.skin?.shape || 'circle';
     const r = this.player.radius;
     ctx.shadowColor = skinColor;
@@ -803,6 +989,16 @@ export class MeteorGame {
       ctx.arc(this.player.x, this.player.y, this.player.radius + 6, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    if (this.levelFlashTimer > 0) {
+      const progress = 1 - this.levelFlashTimer / 0.6;
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.player.x, this.player.y, this.player.radius + 10 + progress * 45, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
 
     // Particles
@@ -828,6 +1024,23 @@ export class MeteorGame {
     }
 
     ctx.restore();
+
+    // Subtle Meteor Storm edge vignette & start/end flash
+    if (this.stormTimer > 0 || this.stormFlashTimer > 0) {
+      const alpha = this.stormFlashTimer > 0 ? 0.22 * (this.stormFlashTimer / 0.35) : 0.12;
+      const vig = ctx.createRadialGradient(
+        this.width / 2,
+        this.height / 2,
+        Math.min(this.width, this.height) * 0.35,
+        this.width / 2,
+        this.height / 2,
+        Math.max(this.width, this.height) * 0.72
+      );
+      vig.addColorStop(0, 'rgba(239, 68, 68, 0)');
+      vig.addColorStop(1, `rgba(239, 68, 68, ${alpha})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     // Active Meteor Storm banner
     if (this.stormTimer > 0) {
