@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Meteor Dodge</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2305070e' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ef4444'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -26,6 +27,10 @@
         <div class="stat-pill">
           <span class="stat-label">LVL</span>
           <span id="level-value" class="stat-value">1</span>
+        </div>
+        <div id="hud-timer-pill" class="stat-pill hidden">
+          <span class="stat-label">TIME</span>
+          <span id="hud-timer-value" class="stat-value cyan">60s</span>
         </div>
         <div class="stat-pill combo-pill">
           <div class="combo-top">
@@ -54,6 +59,15 @@
       Steer with <strong>Mouse / Touch</strong> or <strong>WASD / Arrows</strong> • Press <strong>Esc / P</strong> to pause
     </div>
 
+    <!-- Boss HUD -->
+    <div id="boss-hud" class="boss-hud hidden">
+      <div class="boss-hud-top">
+        <span id="boss-name-text" class="boss-name"><i class="fa-solid fa-skull"></i> THE DEVOURER</span>
+        <span id="boss-hp-text" class="boss-hp-text">160 / 160</span>
+      </div>
+      <div class="boss-hp-track"><div id="boss-hp-bar" class="boss-hp-fill"></div></div>
+    </div>
+
     <!-- Start Screen -->
     <div id="start-screen" class="overlay">
       <div class="deck card-wide">
@@ -70,12 +84,31 @@
               <div class="preview-meta">
                 <div class="best-badge">BEST: <span id="menu-best-score">0</span></div>
                 <div id="preview-skin-name" class="skin-name">Classic Red</div>
+                <div class="rank-line">
+                  <span id="menu-rank-label" class="rank-label">Rank 1 • Cadet</span>
+                  <div class="xp-track"><div id="menu-xp-bar" class="xp-fill"></div></div>
+                </div>
               </div>
+            </div>
+
+            <div class="mode-selector">
+              <button class="mode-btn active" data-mode="endless" type="button">Endless</button>
+              <button class="mode-btn" data-mode="time60" type="button">Time 60s</button>
+              <button class="mode-btn" data-mode="time120" type="button">Time 120s</button>
+              <button class="mode-btn" data-mode="bossrush" type="button">Boss Rush</button>
             </div>
 
             <div class="input-group">
               <label for="player-name">PILOT CALLSIGN</label>
-              <input id="player-name" type="text" maxlength="16" placeholder="Enter your name" value="Pilot" />
+              <div id="pilot-auth-box" class="pilot-auth-box">
+                <input id="player-name" type="text" maxlength="16" placeholder="Choose unique username" />
+                <button id="register-pilot-btn" class="register-btn" type="button">Register</button>
+              </div>
+              <div id="pilot-signed-box" class="pilot-signed-box hidden">
+                <span id="signed-username" class="signed-username">@Pilot</span>
+                <button id="signout-pilot-btn" class="link-btn" type="button">Switch</button>
+              </div>
+              <p id="auth-error" class="auth-error hidden"></p>
             </div>
 
             <button id="start-btn" class="primary-btn">LAUNCH MISSION</button>
@@ -90,9 +123,14 @@
               <button class="tab-btn active" data-tab="leaderboard" type="button">Top Pilots</button>
               <button class="tab-btn" data-tab="skins" type="button">Skins</button>
               <button class="tab-btn" data-tab="achievements" type="button">Badges</button>
+              <button class="tab-btn" data-tab="stats" type="button">Stats</button>
             </div>
 
             <div id="tab-leaderboard" class="tab-panel">
+              <div class="lb-scope-bar">
+                <button class="lb-scope-btn active" data-scope="local" type="button">Local</button>
+                <button class="lb-scope-btn" data-scope="global" type="button">Global</button>
+              </div>
               <ol id="start-leaderboard" class="leaderboard-list"></ol>
             </div>
 
@@ -102,6 +140,10 @@
 
             <div id="tab-achievements" class="tab-panel hidden">
               <div id="start-achievements" class="achievements-grid"></div>
+            </div>
+
+            <div id="tab-stats" class="tab-panel hidden">
+              <div id="stats-panel" class="stats-list"></div>
             </div>
           </div>
         </div>
@@ -152,9 +194,10 @@
     <div id="gameover-screen" class="overlay hidden">
       <div class="deck card-wide">
         <div class="deck-header">
-          <div class="brand-tag danger">MISSION FAILED</div>
-          <h2 class="gameover-title">GAME OVER</h2>
+          <div id="gameover-tag" class="brand-tag danger">MISSION FAILED</div>
+          <h2 id="gameover-title" class="gameover-title">GAME OVER</h2>
           <p id="new-record" class="new-record hidden"><i class="fa-solid fa-trophy"></i> NEW HIGH SCORE!</p>
+          <p id="xp-earned-line" class="xp-earned-line">+0 XP</p>
         </div>
 
         <div class="deck-grid">

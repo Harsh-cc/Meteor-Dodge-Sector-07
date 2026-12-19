@@ -5,6 +5,8 @@ export const SKINS = [
   { id: 'cyan', name: 'Neon Cyan', color: '#38bdf8', shape: 'circle', unlockScore: 150 },
   { id: 'gold', name: 'Solar Gold', color: '#fbbf24', shape: 'diamond', unlockScore: 300 },
   { id: 'ship', name: 'Starship', color: '#a855f7', shape: 'triangle', unlockScore: 500 },
+  { id: 'emerald', name: 'Plasma Emerald', color: '#10b981', shape: 'diamond', unlockScore: 800, unlockRank: 3 },
+  { id: 'voidnova', name: 'Void Nova', color: '#f43f5e', shape: 'triangle', unlockBosses: 3, unlockRank: 5 },
 ];
 
 export function getSelectedSkinId() {
@@ -27,18 +29,30 @@ export function getSkinById(id) {
   return SKINS.find((s) => s.id === id) || SKINS[0];
 }
 
-export function renderSkinSelector(containerEl, bestScore, onSelect) {
+export function isSkinUnlocked(skin, bestScore, stats = { rank: 1, bossesDefeated: 0 }) {
+  if (skin.unlockScore !== undefined && bestScore >= skin.unlockScore) return true;
+  if (skin.unlockRank !== undefined && (stats.rank || 1) >= skin.unlockRank) return true;
+  if (skin.unlockBosses !== undefined && (stats.bossesDefeated || 0) >= skin.unlockBosses) return true;
+  return false;
+}
+
+export function renderSkinSelector(containerEl, bestScore, onSelect, stats = { rank: 1, bossesDefeated: 0 }) {
   if (!containerEl) return;
   const selectedId = getSelectedSkinId();
   containerEl.innerHTML = '';
 
   SKINS.forEach((skin) => {
-    const unlocked = bestScore >= skin.unlockScore;
+    const unlocked = isSkinUnlocked(skin, bestScore, stats);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `skin-btn ${skin.id === selectedId ? 'active' : ''} ${unlocked ? '' : 'locked'}`;
     btn.disabled = !unlocked;
-    btn.title = unlocked ? skin.name : `Unlock at ${skin.unlockScore} pts`;
+    const reqText = skin.unlockBosses
+      ? `Rank ${skin.unlockRank} or ${skin.unlockBosses} Bosses`
+      : skin.unlockRank
+        ? `Rank ${skin.unlockRank} or ${skin.unlockScore} pts`
+        : `Unlock at ${skin.unlockScore} pts`;
+    btn.title = unlocked ? skin.name : reqText;
 
     const dot = document.createElement('span');
     dot.className = 'skin-dot';
@@ -48,7 +62,8 @@ export function renderSkinSelector(containerEl, bestScore, onSelect) {
     if (unlocked) {
       label.textContent = skin.name;
     } else {
-      label.innerHTML = `<i class="fa-solid fa-lock"></i> ${skin.unlockScore}`;
+      const shortReq = skin.unlockRank ? `R${skin.unlockRank}` : `${skin.unlockScore}`;
+      label.innerHTML = `<i class="fa-solid fa-lock"></i> ${shortReq}`;
     }
 
     btn.append(dot, label);
@@ -56,7 +71,7 @@ export function renderSkinSelector(containerEl, bestScore, onSelect) {
       btn.addEventListener('click', () => {
         setSelectedSkinId(skin.id);
         onSelect(skin);
-        renderSkinSelector(containerEl, bestScore, onSelect);
+        renderSkinSelector(containerEl, bestScore, onSelect, stats);
       });
     }
     containerEl.appendChild(btn);

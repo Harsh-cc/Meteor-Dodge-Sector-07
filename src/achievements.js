@@ -6,6 +6,7 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'score_500', title: 'Meteor Dodger', desc: 'Score 500+ points' },
   { id: 'near_miss_5', title: 'Close Call', desc: 'Get 5 near-misses in one run' },
   { id: 'survive_60', title: 'Veteran', desc: 'Survive 60 seconds in one run' },
+  { id: 'boss_slayer', title: 'Devourer Slayer', desc: 'Defeat The Devourer' },
 ];
 
 export function getUnlockedAchievements() {

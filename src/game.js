@@ -1,17 +1,19 @@
 import { sound } from './audio.js';
 
 export class MeteorGame {
-  constructor(canvas, { onScore, onLevel, onCombo, onHudTick, onGameOver, onAchievement }) {
+  constructor(canvas, { onScore, onLevel, onCombo, onHudTick, onBossUpdate, onGameOver, onAchievement }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onScore = onScore;
     this.onLevel = onLevel;
     this.onCombo = onCombo;
     this.onHudTick = onHudTick;
+    this.onBossUpdate = onBossUpdate;
     this.onGameOver = onGameOver;
     this.onAchievement = onAchievement;
 
     this._resizeCanvas();
+    this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || this.width <= 768;
 
     this.player = {
       x: this.width / 2,
@@ -31,6 +33,9 @@ export class MeteorGame {
     this.powerUps = [];
     this.collectibles = [];
     this.blackHoles = [];
+    this.boss = null;
+    this.weakPointOrb = null;
+    this.lastBossLevel = 0;
     this.warnings = [];
     this.floatingTexts = [];
     this.particles = [];
@@ -116,6 +121,7 @@ export class MeteorGame {
 
     window.addEventListener('resize', () => {
       this._resizeCanvas();
+    this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || this.width <= 768;
       this.stars = this._createStars(90);
       if (!this.alive) this._drawIdleBackground();
     });
@@ -158,6 +164,9 @@ export class MeteorGame {
   returnToMenu() {
     this.alive = false;
     this.paused = false;
+    this.boss = null;
+    this.weakPointOrb = null;
+    if (this.onBossUpdate) this.onBossUpdate(null);
     if (this.rafId) cancelAnimationFrame(this.rafId);
     sound.stopMusic();
     this._drawIdleBackground();
@@ -175,11 +184,20 @@ export class MeteorGame {
     }
   }
 
-  start() {
+  start({ mode = 'endless' } = {}) {
+    this.mode = mode;
+    this.timeRemaining = mode === 'time60' ? 60 : mode === 'time120' ? 120 : 0;
+    this.starsCollected = 0;
+    this.bossesDefeated = 0;
+    this.bossRushBreather = 0;
+    this.runEnded = false;
     this.meteors = [];
     this.powerUps = [];
     this.collectibles = [];
     this.blackHoles = [];
+    this.boss = null;
+    this.weakPointOrb = null;
+    this.lastBossLevel = 0;
     this.warnings = [];
     this.floatingTexts = [];
     this.particles = [];
@@ -216,9 +234,14 @@ export class MeteorGame {
     this.onScore(0);
     this.onLevel(1);
     if (this.onCombo) this.onCombo(1);
+    if (this.onBossUpdate) this.onBossUpdate(null);
     sound.setIntensity(1, false);
     sound.playStart();
     sound.startMusic();
+
+    if (this.mode === 'bossrush') {
+      this._spawnBoss(1);
+    }
 
     this.lastTime = performance.now();
     if (this.rafId) cancelAnimationFrame(this.rafId);
@@ -226,7 +249,8 @@ export class MeteorGame {
   }
 
   _spawnMeteor() {
-    const baseSpeed = 155 + Math.min(this.level - 1, 10) * 14;
+    const mobileSpeedScale = this.isMobile ? 0.8 : 1;
+    const baseSpeed = (155 + Math.min(this.level - 1, 10) * 14) * mobileSpeedScale;
     const colors = ['#ef4444', '#f97316', '#f59e0b', '#dc2626', '#fb7185'];
     const roll = Math.random();
 
@@ -310,19 +334,24 @@ export class MeteorGame {
         if (this.level >= 3) this.onAchievement('level_3');
         if (this.level >= 5) this.onAchievement('level_5');
       }
-      if (this.level === 2) {
-        this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: SNIPER METEORS!', '#38bdf8');
-      } else if (this.level === 3) {
-        this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: SPLITTER METEORS!', '#c084fc');
-      } else if (this.level === 4) {
-        this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: BLACK HOLES!', '#a855f7');
-      }
-      if (this.level % 3 === 0 && this.level !== this.lastStormLevel) {
-        this.lastStormLevel = this.level;
-        this.stormTimer = 10;
-        this.stormFlashTimer = 0.35;
-        this._addFloatingText(this.width / 2, this.height * 0.28, '⚠ METEOR STORM! ⚠', '#f97316');
-        this._triggerShake(6, 0.3);
+      if (this.mode !== 'bossrush') {
+        if (this.level === 2) {
+          this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: SNIPER METEORS!', '#38bdf8');
+        } else if (this.level === 3) {
+          this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: SPLITTER METEORS!', '#c084fc');
+        } else if (this.level === 4) {
+          this._addFloatingText(this.width / 2, this.height * 0.22, '⚠ NEW DANGER: BLACK HOLES!', '#a855f7');
+        }
+        if (this.level % 5 === 0 && this.level !== this.lastBossLevel && !this.boss) {
+          this.lastBossLevel = this.level;
+          this._spawnBoss(Math.floor(this.level / 5));
+        } else if (this.level % 3 === 0 && this.level !== this.lastStormLevel && !this.boss) {
+          this.lastStormLevel = this.level;
+          this.stormTimer = 10;
+          this.stormFlashTimer = 0.35;
+          this._addFloatingText(this.width / 2, this.height * 0.28, '⚠ METEOR STORM! ⚠', '#f97316');
+          this._triggerShake(6, 0.3);
+        }
       }
     }
     if (this.score >= 500 && this.onAchievement) {
@@ -353,6 +382,298 @@ export class MeteorGame {
       life: 8,
       angle: 0,
     });
+  }
+
+  _spawnBoss(encounter = 1) {
+    const maxHp = 160;
+    this.boss = {
+      x: this.width / 2,
+      y: 96,
+      radius: this.isMobile ? 38 : 46,
+      hp: maxHp,
+      maxHp,
+      encounter,
+      phaseTimer: 0,
+      attackTimer: 1.8,
+      telegraphTimer: 0,
+      pendingAttack: null,
+      barrageCount: 0,
+      gapAngle: Math.PI / 2,
+      enraged: false,
+      vulnerable: false,
+      vulnTimer: 0,
+      angle: 0,
+    };
+    this.weakPointOrb = null;
+    this._addFloatingText(this.width / 2, this.height * 0.28, '⚠ BOSS: THE DEVOURER ⚠', '#ef4444');
+    this._triggerShake(7, 0.35);
+    if (this.onBossUpdate) {
+      this.onBossUpdate({ hp: maxHp, maxHp });
+    }
+  }
+
+  _spawnWeakPointOrb() {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    this.weakPointOrb = {
+      x: Math.random() * (this.width - 140) + 70,
+      y: this.height * (0.28 + Math.random() * 0.24),
+      vx: dir * (this.isMobile ? 65 : 85),
+      radius: 13,
+    };
+  }
+
+  _damageBoss(amount) {
+    if (!this.boss) return;
+    this.boss.hp = Math.max(0, this.boss.hp - amount);
+    this._addFloatingText(this.boss.x, this.boss.y + this.boss.radius + 14, `-${amount} HP`, '#38bdf8');
+    this._spawnParticles(this.boss.x, this.boss.y, '#38bdf8', 14);
+    sound.playPowerUp();
+    if (this.onBossUpdate) {
+      this.onBossUpdate({ hp: this.boss.hp, maxHp: this.boss.maxHp });
+    }
+
+    if (this.boss.hp > 0 && !this.boss.enraged && this.boss.hp <= this.boss.maxHp * 0.5) {
+      this.boss.enraged = true;
+      this._addFloatingText(this.width / 2, this.height * 0.28, '⚠ BOSS ENRAGED! ⚠', '#f43f5e');
+      this._triggerShake(7, 0.3);
+      sound.playLevelUp();
+    }
+
+    if (this.boss.hp <= 0) {
+      const bx = this.boss.x;
+      const by = this.boss.y;
+      this.boss = null;
+      this.weakPointOrb = null;
+      this.bossesDefeated += 1;
+      if (this.onBossUpdate) this.onBossUpdate(null);
+
+      this.hitStopTimer = 0.06;
+      this._triggerShake(10, 0.4);
+      this._spawnParticles(bx, by, '#ef4444', 28);
+      this._spawnParticles(bx, by, '#fbbf24', 20);
+      sound.playLevelUp();
+
+      const bonus = this._addScore(300, false);
+      this._addFloatingText(this.width / 2, this.height * 0.32, `DEVOURER DEFEATED! +${bonus}`, '#fbbf24');
+      this._spawnCollectible();
+      this._spawnCollectible();
+      if (this.onAchievement) {
+        this.onAchievement('boss_slayer');
+      }
+      if (this.mode === 'bossrush') {
+        this.bossRushBreather = 2.5;
+        this._spawnPowerUp();
+      }
+    }
+  }
+
+  _fireBossBarrage() {
+    if (!this.boss) return;
+    const b = this.boss;
+    b.barrageCount += 1;
+    const count = this.isMobile ? 7 : 9;
+    const speed = ((this.isMobile ? 205 : 245) + b.encounter * 14) * (b.enraged ? 1.2 : 1);
+    const wide = b.barrageCount % 2 === 0;
+    const spreadStep = wide ? 0.28 : 0.19;
+    const aimOffset = wide ? 0 : (this.player.x - b.x) * 0.002;
+
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * spreadStep + aimOffset;
+      const canSplit = b.encounter >= 5 && i % 3 === 1;
+      this.meteors.push({
+        x: b.x + Math.sin(spread) * 32,
+        y: b.y + b.radius * 0.7,
+        m: spread * 2.4,
+        vy: speed,
+        radius: canSplit ? 5.5 : 3.5,
+        color: canSplit ? '#a855f7' : '#f97316',
+        type: canSplit ? 'splitter' : 'normal',
+        splitY: canSplit ? this.height * (0.45 + Math.random() * 0.2) : 0,
+        hasSplit: false,
+        missTier: 0,
+        trail: [],
+      });
+    }
+  }
+
+  _fireBossSniperLanes() {
+    if (!this.boss) return;
+    const lanes = this.isMobile ? [this.player.x, this.player.x - 110] : [this.player.x - 130, this.player.x, this.player.x + 130];
+    for (const rawX of lanes) {
+      const x = Math.max(30, Math.min(this.width - 30, rawX));
+      this.warnings.push({ x, timer: 0.75 });
+    }
+  }
+
+  _fireBossSniperLock() {
+    if (!this.boss || !this.boss.lockedTarget) return;
+    const b = this.boss;
+    const dx = b.lockedTarget.x - b.x;
+    const dy = b.lockedTarget.y - b.y;
+    const baseAngle = Math.atan2(dy, dx);
+    const speed = ((this.isMobile ? 340 : 410) + b.encounter * 20) * (b.enraged ? 1.2 : 1);
+    const offsets = this.isMobile ? [0] : [-0.14, 0, 0.14];
+
+    for (const off of offsets) {
+      const ang = baseAngle + off;
+      this.meteors.push({
+        x: b.x + Math.cos(ang) * b.radius,
+        y: b.y + Math.sin(ang) * b.radius,
+        m: Math.cos(ang) * (speed / 60),
+        vy: Math.sin(ang) * speed,
+        radius: 4,
+        color: '#ef4444',
+        type: 'sniper',
+        missTier: 0,
+        trail: [],
+      });
+    }
+    b.lockedTarget = null;
+  }
+
+  _fireBossVoidBurst() {
+    if (!this.boss) return;
+    const b = this.boss;
+    const total = this.isMobile ? 14 : 18;
+    const speed = ((this.isMobile ? 175 : 210) + b.encounter * 10) * (b.enraged ? 1.2 : 1);
+    const gapWidth = this.isMobile ? 0.8 : 0.65;
+    b.gapAngle = (b.gapAngle + 0.9 + Math.random() * 1.2) % (Math.PI * 2);
+
+    this._spawnParticles(b.x, b.y, '#a855f7', 18);
+    sound.playLevelUp();
+
+    for (let i = 0; i < total; i++) {
+      const ang = (i / total) * Math.PI * 2;
+      const diff = Math.abs(Math.atan2(Math.sin(ang - b.gapAngle), Math.cos(ang - b.gapAngle)));
+      if (diff < gapWidth / 2) continue;
+
+      this.meteors.push({
+        x: b.x + Math.cos(ang) * (b.radius + 6),
+        y: b.y + Math.sin(ang) * (b.radius + 6),
+        m: Math.cos(ang) * (speed / 60),
+        vy: Math.sin(ang) * speed + 95,
+        radius: 3.5,
+        color: '#c084fc',
+        type: 'sniper',
+        missTier: 0,
+        trail: [],
+      });
+    }
+  }
+
+  _updateBoss(dt) {
+    const b = this.boss;
+    if (!b) return;
+
+    b.phaseTimer += dt;
+    b.angle += dt * 1.8;
+    const margin = b.radius + 30;
+    const span = Math.max(40, this.width / 2 - margin);
+    b.x = this.width / 2 + Math.sin(b.phaseTimer * 0.9) * span;
+    if (b.encounter >= 6) {
+      const midY = this.height * 0.28;
+      const ampY = this.height * 0.16;
+      b.y = midY + Math.sin(b.phaseTimer * 1.35) * ampY;
+    } else {
+      b.y = 96 + Math.sin(b.phaseTimer * 1.8) * 14;
+    }
+
+    // Vulnerability phase
+    if (b.vulnerable) {
+      b.vulnTimer -= dt;
+      if (this.weakPointOrb) {
+        this.weakPointOrb.x += this.weakPointOrb.vx * dt;
+        if (this.weakPointOrb.x < 50 || this.weakPointOrb.x > this.width - 50) {
+          this.weakPointOrb.vx *= -1;
+        }
+        const dx = this.weakPointOrb.x - this.player.x;
+        const dy = this.weakPointOrb.y - this.player.y;
+        const dist = this.weakPointOrb.radius + this.player.radius;
+        if (dx * dx + dy * dy <= dist * dist) {
+          this._spawnParticles(this.weakPointOrb.x, this.weakPointOrb.y, '#38bdf8', 16);
+          this.weakPointOrb = null;
+          this._damageBoss(35);
+          if (!this.boss) return;
+          // Boss immediately counter-attacks with a targeted sniper lock
+          b.vulnerable = false;
+          b.pendingAttack = 'sniper';
+          b.lockedTarget = { x: this.player.x, y: this.player.y };
+          b.telegraphTimer = 0.65;
+          b.attackTimer = 1.6;
+        }
+      }
+      if (b.vulnTimer <= 0) {
+        b.vulnerable = false;
+        this.weakPointOrb = null;
+        this._addFloatingText(b.x, b.y + b.radius + 14, 'CORE SEALED!', '#f97316');
+      }
+    } else {
+      // Attack cycle
+      if (b.telegraphTimer > 0) {
+        b.telegraphTimer -= dt;
+        if (b.telegraphTimer <= 0) {
+          if (b.pendingAttack === 'barrage') {
+            this._fireBossBarrage();
+          } else if (b.pendingAttack === 'sniper') {
+            this._fireBossSniperLock();
+          } else if (b.pendingAttack === 'lanes') {
+            this._fireBossSniperLanes();
+          } else if (b.pendingAttack === 'voidburst') {
+            this._fireBossVoidBurst();
+          }
+          b.pendingAttack = null;
+        }
+      } else {
+        b.attackTimer -= dt;
+        if (b.attackTimer <= 0) {
+          const baseCd = Math.max(1.5, 2.3 - (b.encounter - 1) * 0.2) * (b.enraged ? 0.75 : 1);
+          const pool = ['barrage'];
+          if (b.encounter >= 2) pool.push('sniper');
+          if (b.encounter >= 3) pool.push('lanes');
+          if (b.encounter >= 4) pool.push('voidburst');
+
+          if (Math.random() < 0.26) {
+            b.vulnerable = true;
+            b.vulnTimer = 3.5;
+            this._spawnWeakPointOrb();
+            this._addFloatingText(b.x, b.y + b.radius + 14, 'CORE EXPOSED!', '#38bdf8');
+            b.attackTimer = baseCd + 1.2;
+          } else {
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            b.pendingAttack = pick;
+            if (pick === 'sniper') {
+              b.lockedTarget = { x: this.player.x, y: this.player.y };
+              b.telegraphTimer = 0.75;
+              b.attackTimer = baseCd;
+            } else if (pick === 'voidburst') {
+              b.telegraphTimer = 0.85;
+              this._addFloatingText(b.x, b.y + b.radius + 14, 'VOID BURST!', '#c084fc');
+              b.attackTimer = baseCd + 0.4;
+            } else {
+              b.telegraphTimer = 0.65;
+              b.attackTimer = baseCd;
+            }
+          }
+        }
+      }
+    }
+
+    // Player collision with boss body
+    const dx = b.x - this.player.x;
+    const dy = b.y - this.player.y;
+    const hitDist = b.radius + this.player.radius - 4;
+    if (dx * dx + dy * dy <= hitDist * hitDist) {
+      if (this.player.shield) {
+        this.player.shield = false;
+        this._addFloatingText(this.player.x, this.player.y - 20, 'SHIELD SAVED!', '#38bdf8');
+        this._spawnParticles(this.player.x, this.player.y, '#38bdf8', 16);
+        this._triggerShake(5, 0.2);
+        sound.playPowerUp();
+        this.player.targetY = Math.min(this.height - 40, b.y + b.radius + 50);
+      } else {
+        this._endRun(false);
+      }
+    }
   }
 
   _addFloatingText(x, y, text, color) {
@@ -406,9 +727,41 @@ export class MeteorGame {
     }
   }
 
+  _endRun(timeUp = false) {
+    if (this.runEnded) return;
+    this.runEnded = true;
+    this.alive = false;
+    sound.stopMusic();
+    if (timeUp) {
+      sound.playLevelUp();
+    } else {
+      this.hitStopTimer = 0.05;
+      this._spawnParticles(this.player.x, this.player.y, '#ef4444', 28);
+      this._triggerShake(10, 0.35);
+      sound.playGameOver();
+    }
+    this.onGameOver({
+      mode: this.mode,
+      score: this.score,
+      duration: Math.floor(this.elapsedTime),
+      maxLevel: this.level,
+      maxCombo: this.maxCombo,
+      starsCollected: this.starsCollected,
+      bossesDefeated: this.bossesDefeated,
+      timeUp,
+    });
+  }
+
   _update(dt) {
     // Elapsed time & shake timer
     this.elapsedTime += dt;
+    if (this.mode === 'time60' || this.mode === 'time120') {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (this.timeRemaining <= 0) {
+        this._endRun(true);
+        return;
+      }
+    }
     if (this.elapsedTime >= 60 && this.onAchievement) {
       this.onAchievement('survive_60');
     }
@@ -477,9 +830,10 @@ export class MeteorGame {
       }
     }
 
-    // Spawn collectible stars every ~2.2s
+    // Spawn collectible stars (faster in Time Attack)
+    const starInterval = this.mode === 'time60' || this.mode === 'time120' ? 1.6 : 2.2;
     this.collectibleTimer += dt;
-    if (this.collectibleTimer >= 2.2) {
+    if (this.collectibleTimer >= starInterval) {
       this.collectibleTimer = 0;
       if (this.collectibles.length < 5) {
         this._spawnCollectible();
@@ -502,6 +856,7 @@ export class MeteorGame {
       const dy = c.y - this.player.y;
       const dist = c.radius + this.player.radius;
       if (dx * dx + dy * dy <= dist * dist) {
+        this.starsCollected += 1;
         const gained = this._addScore(5, true);
         this._addFloatingText(c.x, c.y - 10, `+${gained} ★`, '#fbbf24');
         this._spawnParticles(c.x, c.y, '#fbbf24', 12);
@@ -602,7 +957,8 @@ export class MeteorGame {
       const pdy = bh.y - this.player.y;
       const pDist = Math.hypot(pdx, pdy);
       if (pDist > 5 && pDist < bh.pullRadius) {
-        const pull = (1 - pDist / bh.pullRadius) * 260 * dt;
+        const mobilePullScale = this.isMobile ? 0.75 : 1;
+        const pull = (1 - pDist / bh.pullRadius) * 260 * mobilePullScale * dt;
         const px = (pdx / pDist) * pull;
         const py = (pdy / pDist) * pull;
         this.player.x += px;
@@ -630,13 +986,29 @@ export class MeteorGame {
       }
     }
 
-    // Spawn meteors gradually faster as level increases (and faster during Meteor Storm)
-    const baseInterval = Math.max(0.13, 0.25 - (this.level - 1) * 0.01);
-    const spawnInterval = this.stormTimer > 0 ? baseInterval * 0.7 : baseInterval;
-    this.spawnTimer += dt * meteorTimeScale;
-    while (this.spawnTimer >= spawnInterval) {
-      this.spawnTimer -= spawnInterval;
-      this._spawnMeteor();
+    // Boss update & Boss Rush breather
+    if (this.boss) {
+      this._updateBoss(dt);
+      if (!this.alive) return;
+    } else if (this.mode === 'bossrush') {
+      if (this.bossRushBreather > 0) {
+        this.bossRushBreather -= dt;
+        if (this.bossRushBreather <= 0) {
+          this._spawnBoss(this.bossesDefeated + 1);
+        }
+      }
+    }
+
+    // Spawn meteors gradually faster as level increases (paused during boss fight & Boss Rush)
+    if (!this.boss && this.mode !== 'bossrush') {
+      const mobileSpawnScale = this.isMobile ? 1.45 : 1;
+      const baseInterval = Math.max(0.13, 0.25 - (this.level - 1) * 0.01) * mobileSpawnScale;
+      const spawnInterval = this.stormTimer > 0 ? baseInterval * 0.7 : baseInterval;
+      this.spawnTimer += dt * meteorTimeScale;
+      while (this.spawnTimer >= spawnInterval) {
+        this.spawnTimer -= spawnInterval;
+        this._spawnMeteor();
+      }
     }
 
     // Update meteors & check collisions / near-misses
@@ -649,6 +1021,7 @@ export class MeteorGame {
 
       const mDt = dt * meteorTimeScale;
       if (m.type === 'sniper') {
+        m.x += m.m * (mDt * 60);
         m.y += m.vy * mDt;
       } else {
         // Original snake-like random walk movement, frame-rate independent
@@ -719,18 +1092,7 @@ export class MeteorGame {
           sound.playPowerUp();
           continue;
         }
-        this.alive = false;
-        this.hitStopTimer = 0.05;
-        this._spawnParticles(this.player.x, this.player.y, '#ef4444', 28);
-        this._triggerShake(10, 0.35);
-        sound.stopMusic();
-        sound.playGameOver();
-        this.onGameOver({
-          score: this.score,
-          duration: Math.floor(this.elapsedTime),
-          maxLevel: this.level,
-          maxCombo: this.maxCombo,
-        });
+        this._endRun(false);
         return;
       }
 
@@ -787,6 +1149,9 @@ export class MeteorGame {
 
     if (this.onHudTick) {
       this.onHudTick({
+        mode: this.mode,
+        timeRemaining: this.timeRemaining,
+        bossNumber: this.boss ? this.boss.encounter : 0,
         combo: this.combo,
         comboTimer: this.comboTimer,
         maxComboTimer: 3,
@@ -846,6 +1211,67 @@ export class MeteorGame {
       ctx.setLineDash([4, 8]);
       ctx.beginPath();
       ctx.arc(0, 0, bh.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Boss & Weak-Point Orb
+    if (this.boss) {
+      const b = this.boss;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      const coreColor = b.vulnerable ? '#38bdf8' : b.telegraphTimer > 0 ? '#f97316' : '#ef4444';
+      ctx.shadowColor = coreColor;
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      ctx.stroke();
+
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Targeted aim line & reticle during sniper lock telegraph
+      if (b.pendingAttack === 'sniper' && b.lockedTarget && b.telegraphTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.lockedTarget.x, b.lockedTarget.y);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(b.lockedTarget.x, b.lockedTarget.y, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (this.weakPointOrb) {
+      const o = this.weakPointOrb;
+      const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.16;
+      ctx.save();
+      ctx.fillStyle = '#38bdf8';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.radius * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
     }
