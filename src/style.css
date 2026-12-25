@@ -723,12 +723,19 @@ body {
 
 .pilot-auth-box {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
+  align-items: stretch;
+}
+
+.pilot-auth-box input {
+  flex: 1;
+  min-width: 0;
 }
 
 .register-btn {
-  padding: 0 12px;
+  padding: 10px 14px;
+  min-height: 40px;
   border-radius: 10px;
   border: 1px solid rgba(56, 189, 248, 0.45);
   background: rgba(56, 189, 248, 0.16);
@@ -738,6 +745,16 @@ body {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .pilot-auth-box {
+    flex-direction: column;
+  }
+
+  .register-btn {
+    width: 100%;
+  }
 }
 
 .pilot-signed-box {
