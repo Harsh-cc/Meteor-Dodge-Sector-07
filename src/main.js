@@ -370,13 +370,17 @@ function launchGame() {
   hud.classList.remove('hidden');
   game.start({ mode: selectedMode });
 
-  if (!localStorage.getItem('meteor_dodge_tutorial_seen')) {
-    localStorage.setItem('meteor_dodge_tutorial_seen', '1');
-    tutorialBannerEl.classList.remove('hidden');
-    clearTimeout(tutorialTimeout);
-    tutorialTimeout = setTimeout(() => {
-      tutorialBannerEl.classList.add('hidden');
-    }, 5000);
+  try {
+    if (!localStorage.getItem('meteor_dodge_tutorial_seen')) {
+      localStorage.setItem('meteor_dodge_tutorial_seen', '1');
+      tutorialBannerEl.classList.remove('hidden');
+      clearTimeout(tutorialTimeout);
+      tutorialTimeout = setTimeout(() => {
+        tutorialBannerEl.classList.add('hidden');
+      }, 5000);
+    }
+  } catch {
+    // Ignore when localStorage is unavailable (e.g. sandboxed iframe)
   }
 }
 
