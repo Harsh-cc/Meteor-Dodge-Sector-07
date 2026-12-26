@@ -1307,18 +1307,49 @@ export class MeteorGame {
       ctx.restore();
     }
 
-    // Power-ups
+    // Power-ups (vector symbols)
     for (const p of this.powerUps) {
       ctx.save();
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.strokeStyle = '#05070e';
       ctx.fillStyle = '#05070e';
-      ctx.font = 'bold 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(p.label, p.x, p.y + 1);
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (p.type === 'shield') {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - 5);
+        ctx.lineTo(p.x + 5, p.y - 3);
+        ctx.lineTo(p.x + 4, p.y + 2);
+        ctx.lineTo(p.x, p.y + 6);
+        ctx.lineTo(p.x - 4, p.y + 2);
+        ctx.lineTo(p.x - 5, p.y - 3);
+        ctx.closePath();
+        ctx.stroke();
+      } else if (p.type === 'slowmo') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - 3);
+        ctx.lineTo(p.x, p.y);
+        ctx.lineTo(p.x + 2.5, p.y + 1.5);
+        ctx.stroke();
+      } else if (p.type === 'shrink') {
+        ctx.beginPath();
+        ctx.moveTo(p.x - 5, p.y - 3);
+        ctx.lineTo(p.x - 2, p.y);
+        ctx.lineTo(p.x - 5, p.y + 3);
+        ctx.moveTo(p.x + 5, p.y - 3);
+        ctx.lineTo(p.x + 2, p.y);
+        ctx.lineTo(p.x + 5, p.y + 3);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
