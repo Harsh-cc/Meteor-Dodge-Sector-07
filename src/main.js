@@ -333,6 +333,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -342,6 +343,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -468,6 +476,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -477,6 +486,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -508,6 +524,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -517,6 +534,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -545,6 +569,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -554,6 +579,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -582,6 +614,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -591,6 +624,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -619,6 +659,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -628,6 +669,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
@@ -656,6 +704,7 @@ syncPilotUI();
 
 registerPilotBtn.addEventListener('click', async () => {
   authErrorEl.classList.add('hidden');
+  authErrorEl.classList.remove('success');
   registerPilotBtn.disabled = true;
   const res = await registerPilot(playerNameInput.value);
   registerPilotBtn.disabled = false;
@@ -665,6 +714,13 @@ registerPilotBtn.addEventListener('click', async () => {
     return;
   }
   syncPilotUI();
+  authErrorEl.textContent = 'Pilot registered successfully!';
+  authErrorEl.classList.add('success');
+  authErrorEl.classList.remove('hidden');
+  setTimeout(() => {
+    authErrorEl.classList.add('hidden');
+    authErrorEl.classList.remove('success');
+  }, 3000);
 });
 
 signoutPilotBtn.addEventListener('click', () => {
